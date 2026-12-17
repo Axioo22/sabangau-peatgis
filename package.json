@@ -1,0 +1,9 @@
+{
+  "name": "sipantau-sabangau",
+  "version": "1.0.0",
+  "description": "Sistem Informasi Peringatan Dini Kebakaran Lahan Gambut Sabangau (UAS SIK - Konsep Digit NIM 3)",
+  "scripts": {
+    "dev": "npx --yes serve . -l 3000",
+    "start": "npx --yes serve . -l 3000"
+  }
+}

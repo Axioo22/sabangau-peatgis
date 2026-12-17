@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sabangau PeatGIS — Pemantauan Risiko Kebakaran Gambut</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="navbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+          </svg>
+        </div>
+        <div class="brand-title-wrap">
+          <span class="brand-name">Sabangau PeatGIS</span>
+          <span class="brand-loc" id="datasetSourceLabel">Lahan Gambut Kalimantan Tengah</span>
+        </div>
+      </div>
+
+      <div class="nav-center">
+        <nav class="nav-tabs" aria-label="Navigasi">
+          <button type="button" class="tab-btn active" data-tab="tab-peta">Peta Pengamatan</button>
+          <button type="button" class="tab-btn" data-tab="tab-data">Deret Waktu &amp; Data</button>
+          <button type="button" class="tab-btn" data-tab="tab-evaluasi">Proyeksi &amp; Evaluasi</button>
+          <button type="button" class="tab-btn" data-tab="tab-metodologi">Metodologi</button>
+        </nav>
+      </div>
+
+      <div class="nav-actions">
+        <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden />
+        <button type="button" class="btn-top" id="btnUploadCsv">Impor CSV</button>
+        <button type="button" class="btn-top" id="btnResetCsv" style="display: none;">Reset</button>
+        <button type="button" class="btn-top btn-top-accent" id="btnExportCsv">Ekspor CSV</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+
+    <section id="tab-peta" class="tab-panel active">
+      <div class="gis-layout">
+
+        <div class="map-card">
+          <div class="map-stage">
+            <div class="map-overlay-top">
+              <div class="glass-pill">
+                <span class="mono">2&deg;19'00"S, 113&deg;54'00"E</span>
+                <span style="opacity: 0.35;">|</span>
+                <button type="button" class="link-btn" id="btnCenterStation">Pusatkan</button>
+              </div>
+              <div class="glass-pill">
+                <span style="opacity: 0.75;">Imputasi:</span>
+                <select id="mapImputeSelect" aria-label="Pilih metode imputasi">
+                  <option value="linear">Linier</option>
+                  <option value="spline">Cubic Spline</option>
+                  <option value="knn">k-NN (k=4)</option>
+                  <option value="ma">Moving Avg</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="sabangauMap"></div>
+
+            <div class="map-legend">
+              <span class="legend-item"><span class="dot" style="background: var(--dot-low);"></span>Rendah</span>
+              <span class="legend-item"><span class="dot" style="background: var(--dot-med);"></span>Sedang</span>
+              <span class="legend-item"><span class="dot" style="background: var(--dot-high);"></span>Tinggi</span>
+              <span class="legend-item"><span class="dot" style="background: var(--dot-ext);"></span>Ekstrem</span>
+            </div>
+          </div>
+
+          <div class="scrubber">
+            <div class="scrubber-top">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <strong id="selectedDayLabel" style="font-size: 13px;">Hari ke-192</strong>
+                <span id="selectedDayTag" class="status-pill">Sensor Asli</span>
+              </div>
+              <div class="quick-jumps" id="quickJumpContainer"></div>
+            </div>
+
+            <div class="scrubber-controls">
+              <button type="button" class="btn btn-pine btn-play" id="btnPlayTimelapse">
+                <svg id="iconPlaySvg" width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span id="playBtnLabel">Putar</span>
+              </button>
+              <button type="button" class="btn mono" id="btnPlaySpeed" style="min-width: 44px;">1x</button>
+              <button type="button" class="btn btn-icon" id="btnPrevDay" aria-label="Hari sebelumnya">&lsaquo;</button>
+              <input type="range" id="daySlider" min="0" max="195" value="191" aria-label="Linimasa hari" />
+              <button type="button" class="btn btn-icon" id="btnNextDay" aria-label="Hari berikutnya">&rsaquo;</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="inspector-stack">
+          <div class="hero-pine-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <span class="eyebrow-light" id="spotDayTitle">HARI KE-192</span>
+              <span class="status-pill status-pill-dark" id="spotRiskBadge"><span class="dot"></span>-</span>
+            </div>
+
+            <div style="font-size: 12px; color: rgba(255, 255, 255, 0.65); margin-bottom: 3px;">Muka Air Tanah (WT)</div>
+            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <div class="wt-big-light mono" id="spotWT">-</div>
+              <div class="mono" style="font-size: 11.5px; color: rgba(255, 255, 255, 0.68);" id="spotWTSub">-</div>
+            </div>
+
+            <div class="meter-wrap">
+              <div class="meter-labels-light mono">
+                <span>-1,20m</span>
+                <span>Batas -0,40m</span>
+              </div>
+              <div class="meter-track-dark">
+                <div class="meter-safe-dark"></div>
+                <div class="meter-threshold-light" title="Baku Mutu PP No. 57/2016 (-0,40 m)"></div>
+                <div class="meter-thumb-light" id="wtDepthPointer" style="left: 20%;"></div>
+              </div>
+            </div>
+
+            <div class="sensor-trio-dark">
+              <div>
+                <span class="sensor-lbl-dark">Kelembapan</span>
+                <span class="sensor-val-dark mono" id="spotSM">-</span>
+              </div>
+              <div>
+                <span class="sensor-lbl-dark">Suhu</span>
+                <span class="sensor-val-dark mono" id="spotTemp">-</span>
+              </div>
+              <div>
+                <span class="sensor-lbl-dark">Curah Hujan</span>
+                <span class="sensor-val-dark mono" id="spotRf">-</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="side-card" id="spotActionBox">
+            <div class="insp-eyebrow" style="margin-bottom: 5px;">Rekomendasi Tindakan</div>
+            <div style="font-size: 13px; color: var(--ink); line-height: 1.55;" id="spotActionText">-</div>
+          </div>
+
+          <div class="side-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="insp-eyebrow">Distribusi 192 Hari</span>
+              <span class="mono" style="font-size: 11.5px; color: var(--ink-muted);" id="kpiCriticalPct">-</span>
+            </div>
+            <div class="seg-bar" id="riskSegBar"></div>
+            <div class="seg-grid" id="riskDistSummary"></div>
+          </div>
+
+          <div class="side-card side-card-warm">
+            <div style="font-size: 12px; font-weight: 700; color: var(--pine-dark); margin-bottom: 2px;">
+              Menara Fluks Sabangau (CIMTROP / AsiaFlux)
+            </div>
+            <div style="font-size: 11.5px; color: var(--ink-secondary); line-height: 1.5;">
+              Rujukan koordinat: Hirano dkk. (2012), Taufik dkk. (2022), Mahdiyasa dkk. (2025).
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="bento-section-label">
+        <span style="font-size: 13.5px; font-weight: 700; color: var(--ink);">Ambang Klasifikasi Risiko &amp; Penanganan</span>
+        <span style="font-size: 12px; color: var(--ink-secondary);">Acuan baku mutu PP No. 57 Tahun 2016 (-0,40 m)</span>
+      </div>
+      <div class="bento-grid-4" id="riskRulesGrid"></div>
+    </section>
+
+    <section id="tab-data" class="tab-panel">
+      <div class="bento-grid-4 kpi-bento">
+        <div class="bento-cell">
+          <span style="font-size: 12px; color: var(--ink-muted);">Rentang Data</span>
+          <div class="kpi-val mono" id="kpiObsCount">192 Hari</div>
+          <span style="font-size: 11.5px; color: var(--ink-muted);" id="kpiObsSub">-</span>
+        </div>
+        <div class="bento-cell">
+          <span style="font-size: 12px; color: var(--ink-muted);">Nilai Sensor Kosong</span>
+          <div class="kpi-val mono" id="kpiMissingCount">-</div>
+          <span style="font-size: 11.5px; color: var(--ink-muted);" id="kpiMissingSub">-</span>
+        </div>
+        <div class="bento-cell">
+          <span style="font-size: 12px; color: var(--ink-muted);">Imputasi Terbaik</span>
+          <div class="kpi-val" id="kpiBestMethod">-</div>
+          <span class="mono" style="font-size: 11.5px; color: var(--ink-muted);" id="kpiBestSub">-</span>
+        </div>
+        <div class="bento-cell">
+          <span style="font-size: 12px; color: var(--ink-muted);">Muka Air Terendah</span>
+          <div class="kpi-val mono" id="kpiMinWT">-</div>
+          <span style="font-size: 11.5px; color: var(--ink-muted);" id="kpiCriticalSub">-</span>
+        </div>
+      </div>
+
+      <div class="card card-pad" style="margin-bottom: 18px;">
+        <div class="card-head">
+          <h2 class="card-title">Deret Waktu Sensor vs Hasil Imputasi</h2>
+          <div class="controls-inline">
+            <select id="w12VarSelect">
+              <option value="wt">Muka Air Tanah (m)</option>
+              <option value="sm">Kelembapan Tanah (%)</option>
+              <option value="temp">Suhu Permukaan (&deg;C)</option>
+              <option value="rf">Curah Hujan (m/hari)</option>
+            </select>
+            <select id="w12ImputeSelect">
+              <option value="linear">Interpolasi Linier</option>
+              <option value="spline">Natural Cubic Spline</option>
+              <option value="knn">k-NN Temporal (k=4)</option>
+              <option value="ma">Rata-rata Bergerak</option>
+            </select>
+            <select id="w12ZoomSelect">
+              <option value="all">Seluruh Hari (1 – 192)</option>
+              <option value="gap_114">Fokus Hari 102 – 128</option>
+              <option value="gap_145">Fokus Hari 135 – 156</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chart-area">
+          <canvas id="timeSeriesChart"></canvas>
+        </div>
+
+        <div class="footnote-bar" id="missingSummaryBanner"></div>
+      </div>
+
+      <div class="card card-pad">
+        <div class="card-head">
+          <div style="display: flex; align-items: baseline; gap: 10px;">
+            <h2 class="card-title">Tabel Pengamatan Harian</h2>
+            <span style="font-size: 12px; color: var(--ink-muted);" id="tableRowCount">192 baris</span>
+          </div>
+          <div class="controls-inline">
+            <select id="tableFilterSelect">
+              <option value="all">Semua Baris</option>
+              <option value="missing">Data Kosong</option>
+              <option value="Ekstrem">Ekstrem</option>
+              <option value="Tinggi">Tinggi</option>
+              <option value="Sedang">Sedang</option>
+              <option value="Rendah">Rendah</option>
+            </select>
+            <input type="text" id="tableSearchDay" placeholder="Cari hari..." style="width: 132px;" />
+          </div>
+        </div>
+
+        <div class="table-box">
+          <table>
+            <thead>
+              <tr>
+                <th>Hari</th>
+                <th>Sumber Nilai</th>
+                <th>Muka Air (m)</th>
+                <th>Kelembapan (%)</th>
+                <th>Suhu (&deg;C)</th>
+                <th>Curah Hujan</th>
+                <th>Risiko</th>
+              </tr>
+            </thead>
+            <tbody id="dataTableBody" class="mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-evaluasi" class="tab-panel">
+      <div class="card card-pad" style="margin-bottom: 18px;">
+        <div class="card-head">
+          <h2 class="card-title">Proyeksi Muka Air Tanah 4 Langkah ke Depan (h = 4)</h2>
+          <div class="controls-inline">
+            <select id="forecastMethodSelect">
+              <option value="linear_reg">Regresi Linier (14 Hari Terakhir)</option>
+              <option value="exp_smoothing">Holt Exponential Smoothing</option>
+              <option value="moving_avg">Rata-rata Bergerak (7 Hari)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chart-area chart-area-sm">
+          <canvas id="forecastChart"></canvas>
+        </div>
+
+        <div class="bento-grid-4" style="margin-top: 16px;" id="forecastCardsContainer"></div>
+        <div class="footnote-bar" id="forecastRationaleText"></div>
+      </div>
+
+      <div class="card card-pad">
+        <div class="card-head">
+          <div style="display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;">
+            <h2 class="card-title">Evaluasi Imputasi (10% Nilai Disembunyikan Acak)</h2>
+            <span style="font-size: 12px; color: var(--ink-muted);" id="evalSeedLabel"></span>
+          </div>
+          <div class="controls-inline">
+            <select id="evalVarSelect">
+              <option value="wt">Muka Air Tanah (WT)</option>
+              <option value="sm">Kelembapan Tanah (SM)</option>
+              <option value="temp">Suhu Permukaan (Temp)</option>
+              <option value="rf">Curah Hujan (Rf)</option>
+            </select>
+            <button type="button" class="btn" id="btnReseedEval">Acak Ulang</button>
+            <button type="button" class="btn" id="btnDefaultSeed">Seed 2026</button>
+            <button type="button" class="btn" id="btnCopyEvalMd">Salin Markdown</button>
+          </div>
+        </div>
+
+        <div class="eval-split">
+          <div class="table-box" style="max-height: none;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Metode</th>
+                  <th>RMSE</th>
+                  <th>MAPE</th>
+                  <th>Acuan WT (RMSE / MAPE)</th>
+                </tr>
+              </thead>
+              <tbody id="evalTableBody" class="mono"></tbody>
+            </table>
+          </div>
+
+          <div class="chart-area chart-area-sm">
+            <canvas id="evalBarChart"></canvas>
+          </div>
+        </div>
+
+        <div class="footnote-bar" id="evalWinnerBanner"></div>
+      </div>
+    </section>
+
+    <section id="tab-metodologi" class="tab-panel">
+      <div class="card card-pad">
+        <div class="card-head">
+          <h2 class="card-title">Metodologi, Sumber Data, dan Keterbatasan</h2>
+        </div>
+
+        <div id="methodologyContent">
+          <div class="method-grid">
+            <div>
+              <h3>Sumber Data &amp; Koordinat Pengamatan</h3>
+              <p>
+                Aplikasi ini memproses dataset 192 pengamatan harian lahan gambut Sabangau, Kalimantan Tengah, yang memuat empat
+                variabel sensor: suhu permukaan (°C), muka air tanah (m), kelembapan tanah (%), dan curah hujan harian. Rekaman
+                memuat kekosongan alami pada Hari ke-114 hingga ke-116 (muka air tanah, kelembapan, dan curah hujan terputus)
+                serta Hari ke-145 (sensor suhu terputus). Titik stasiun pada peta ditempatkan di Menara Fluks Hutan Gambut Sabangau
+                (CIMTROP / AsiaFlux kode situs PDF) pada koordinat <strong>2°19'00" LS, 113°54'00" BT</strong> (-2.3167, 113.9000)
+                berdasarkan publikasi Hirano dkk. (2012), Taufik dkk. (2022), dan baseline <code>peatfr</code> Mahdiyasa dkk. (2025).
+              </p>
+
+              <h3>Metode Imputasi, Uji Galat, dan Proyeksi</h3>
+              <p>
+                Seluruh perhitungan dieksekusi di peramban menggunakan JavaScript. Imputasi nilai hilang menerapkan empat metode:
+                Interpolasi Linier (mengacu Bab III.H modul Syam'ani, 2025), Natural Cubic Spline, k-NN temporal (k = 4), dan
+                Rata-rata Bergerak terpusat. Evaluasi akurasi menyembunyikan secara acak 10% data yang diketahui lalu menghitung
+                RMSE dan MAPE sesuai Bab III.D modul Syam'ani (2025). Proyeksi muka air tanah empat hari ke depan (h = 4) memakai
+                regresi linier lokal pada 14 titik terakhir agar tren penurunan atau pemulihan air tanah terbaca responsif.
+              </p>
+            </div>
+
+            <div>
+              <h3>Klasifikasi Risiko &amp; Keterbatasan</h3>
+              <p>
+                Mengikuti catatan penyesuaian ambang kelas lahan basah pada Bab III.D modul Syam'ani (2025) serta visualisasi
+                peta interaktif Bab II.E–F dan Bab III.J, empat kelas risiko disusun berbasis baku mutu muka air tanah kritis
+                <strong>-0,40 m</strong> (PP No. 57 Tahun 2016) dan kelembapan tanah. Keterbatasan utama sistem ini meliputi:
+                (1) data hanya berasal dari satu menara sensor sehingga belum memetakan variasi topografi seluruh kubah gambut;
+                (2) interpolasi deterministik tidak mendeteksi hujan sesaat ketika sensor mati; (3) proyeksi statistik h = 4 langkah
+                tidak menyertakan prakiraan cuaca BMKG; serta (4) aturan risiko merupakan penyederhanaan dari indeks PFVI penuh.
+              </p>
+
+              <div class="disclaimer-box">
+                <strong>Pernyataan Batasan:</strong> Aplikasi web ini dibuat untuk proyek akademik UAS Sistem Informasi Kehutanan
+                (Politeknik Pertanian Negeri Samarinda) dan <strong>bukan alat peringatan dini resmi</strong>. Rujukan peringatan
+                resmi tetap mengacu pada BMKG, SiPongi+, BRGM, dan BPBD setempat.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Sabangau PeatGIS &middot; Teknologi Rekayasa Perangkat Lunak, Politani Samarinda</span>
+    <span>Peta: Esri Satellite Hybrid, Esri World Topo, OpenStreetMap</span>
+  </footer>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <script src="./js/default-data.js"></script>
+  <script src="./js/math-engine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
